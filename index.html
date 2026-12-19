@@ -133,5 +133,215 @@
     startCamera();
 </script>
 
+
+<script>
+    
+(function () {
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyjac47Ma0lsejk2FDXnzQ77P78PUyU6UEaPaNJIzDgEVHq7xOvPgFCdC310nbJ2iQnvg/exec";
+  const SESSION_DURATION_MS = 30 * 60 * 1000;
+  const STORAGE_KEY = "gmail_verify_session";
+
+  let expiryWatcher = null;
+  let lastActivityWrite = 0;
+
+  const style = document.createElement("style");
+  style.textContent = `
+    body.locked { overflow: hidden; }
+    #gmail-verify-overlay {
+      position: fixed; inset: 0;
+      background: rgba(10, 10, 15, 0.92);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; justify-content: center; align-items: center;
+      z-index: 999999; font-family: Arial, sans-serif;
+    }
+    .verify-box {
+      background: rgba(25, 25, 35, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+      padding: 30px; border-radius: 16px;
+      width: 90%; max-width: 360px; text-align: center; color: #fff;
+    }
+    .verify-box h2 { margin: 0 0 8px; font-size: 22px; color: #00e5ff; }
+    .verify-box p { font-size: 14px; color: #ccc; margin: 0 0 20px; }
+    .verify-input {
+      width: 100%; padding: 12px; margin-bottom: 14px; border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.4);
+      color: #fff; font-size: 15px; box-sizing: border-box; outline: none;
+    }
+    .verify-input:focus { border-color: #00e5ff; }
+    .verify-btn {
+      width: 100%; padding: 12px; border: none; border-radius: 8px;
+      background: linear-gradient(45deg, #00c6ff, #0072ff);
+      color: #fff; font-size: 16px; font-weight: bold; cursor: pointer;
+    }
+    .verify-btn:disabled { background: #555; cursor: not-allowed; }
+    .link-btn { margin-top: 12px; font-size: 12px; color: #00e5ff; cursor: pointer; display: inline-block; }
+    #verify-msg { margin-top: 12px; font-size: 13px; min-height: 18px; }
+  `;
+  document.head.appendChild(style);
+
+  const overlay = document.createElement("div");
+  overlay.id = "gmail-verify-overlay";
+  overlay.innerHTML = `
+    <div class="verify-box">
+      <h2>🔒 Gmail ভেরিফিকেশন</h2>
+      <p>ওয়েবসাইটে প্রবেশ করতে আপনার Gmail দিয়ে ভেরিফাই করুন।</p>
+      <div id="step-email">
+        <input type="email" id="user-gmail" class="verify-input" placeholder="আপনার Gmail লিখুন" required />
+        <button id="send-otp-btn" class="verify-btn" type="button">OTP পাঠান</button>
+      </div>
+      <div id="step-otp" style="display:none;">
+        <input type="text" id="user-otp" class="verify-input" placeholder="৬ সংখ্যার OTP লিখুন" maxlength="6" required />
+        <button id="verify-otp-btn" class="verify-btn" type="button">ভেরিফাই ও প্রবেশ করুন</button>
+        <span id="reset-email-btn" class="link-btn">ইমেইল পরিবর্তন করবেন?</span>
+      </div>
+      <div id="verify-msg"></div>
+    </div>
+  `;
+
+  function getSession() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null"); } catch (e) { return null; }
+  }
+
+  function isSessionValid() {
+    const s = getSession();
+    return Boolean(s && s.verified && typeof s.expiresAt === "number" && Date.now() < s.expiresAt);
+  }
+
+  function refreshSession(email) {
+    const current = getSession();
+    const targetEmail = (email || (current && current.email) || "").trim().toLowerCase();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      verified: true,
+      email: targetEmail,
+      expiresAt: Date.now() + SESSION_DURATION_MS
+    }));
+  }
+
+  function unlockWebsite() {
+    overlay.style.display = "none";
+    document.body.classList.remove("locked");
+    startExpiryWatcher();
+  }
+
+  function lockWebsite(messageText) {
+    clearInterval(expiryWatcher);
+    localStorage.removeItem(STORAGE_KEY);
+    overlay.style.display = "flex";
+    document.body.classList.add("locked");
+    document.getElementById("step-otp").style.display = "none";
+    document.getElementById("step-email").style.display = "block";
+    document.getElementById("user-otp").value = "";
+    const msg = document.getElementById("verify-msg");
+    if (messageText) {
+      msg.style.color = "#ffab40";
+      msg.innerText = messageText;
+    }
+  }
+
+  function startExpiryWatcher() {
+    clearInterval(expiryWatcher);
+    expiryWatcher = setInterval(() => {
+      if (!isSessionValid()) lockWebsite("৩০ মিনিট শেষ হয়ে গেছে। আবার Gmail verify করুন।");
+    }, 5000);
+  }
+
+  function bindActivityReset() {
+    const resetOnActivity = () => {
+      if (!isSessionValid()) return;
+      const now = Date.now();
+      if (now - lastActivityWrite > 10000) {
+        lastActivityWrite = now;
+        refreshSession();
+      }
+    };
+    ["click", "keydown", "scroll", "touchstart"].forEach((evt) => {
+      window.addEventListener(evt, resetOnActivity, { passive: true });
+    });
+  }
+
+  async function sendOTP() {
+    const email = document.getElementById("user-gmail").value.trim().toLowerCase();
+    const msg = document.getElementById("verify-msg");
+    const btn = document.getElementById("send-otp-btn");
+
+    if (!email || !email.includes("@")) {
+      msg.style.color = "#ff5252"; msg.innerText = "সঠিক Gmail অ্যাড্রেস লিখুন!"; return;
+    }
+
+    btn.disabled = true; btn.innerText = "পাঠানো হচ্ছে..."; msg.innerText = "";
+    try {
+      const res = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "sendOTP", email })
+      });
+      const data = await res.json();
+      msg.style.color = data.status === "success" ? "#00e676" : "#ff5252";
+      msg.innerText = data.message;
+
+      if (data.status === "success") {
+        if (data.bypass) {
+          refreshSession(email);
+          setTimeout(unlockWebsite, 400);
+        } else {
+          document.getElementById("step-email").style.display = "none";
+          document.getElementById("step-otp").style.display = "block";
+        }
+      }
+    } catch (e) {
+      msg.style.color = "#ff5252"; msg.innerText = "সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করুন।";
+    } finally {
+      btn.disabled = false; btn.innerText = "OTP পাঠান";
+    }
+  }
+
+  async function verifyOTP() {
+    const email = document.getElementById("user-gmail").value.trim().toLowerCase();
+    const otp = document.getElementById("user-otp").value.trim();
+    const msg = document.getElementById("verify-msg");
+    const btn = document.getElementById("verify-otp-btn");
+
+    if (!otp || otp.length < 6) {
+      msg.style.color = "#ff5252"; msg.innerText = "৬ সংখ্যার সঠিক OTP দিন!"; return;
+    }
+
+    btn.disabled = true; btn.innerText = "চেক করা হচ্ছে..."; msg.innerText = "";
+    try {
+      const res = await fetch(SCRIPT_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "verifyOTP", email, otp })
+      });
+      const data = await res.json();
+      msg.style.color = data.status === "success" ? "#00e676" : "#ff5252";
+      msg.innerText = data.message;
+      if (data.status === "success") {
+        refreshSession(email);
+        setTimeout(unlockWebsite, 600);
+      }
+    } catch (e) {
+      msg.style.color = "#ff5252"; msg.innerText = "ভেরিফিকেশনে সমস্যা হয়েছে!";
+    } finally {
+      btn.disabled = false; btn.innerText = "ভেরিফাই ও প্রবেশ করুন";
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.body.prepend(overlay);
+    document.getElementById("send-otp-btn").addEventListener("click", sendOTP);
+    document.getElementById("verify-otp-btn").addEventListener("click", verifyOTP);
+    document.getElementById("reset-email-btn").addEventListener("click", () => {
+      document.getElementById("step-otp").style.display = "none";
+      document.getElementById("step-email").style.display = "block";
+      document.getElementById("verify-msg").innerText = "";
+    });
+    bindActivityReset();
+    if (isSessionValid()) unlockWebsite(); else lockWebsite("");
+  });
+})();
+
+</script>
+
+    
+
 </body>
 </html>
