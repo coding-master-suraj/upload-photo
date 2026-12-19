@@ -133,7 +133,6 @@
     startCamera();
 </script>
 
-
 <script>
     
 (function () {
@@ -184,16 +183,16 @@
   overlay.id = "gmail-verify-overlay";
   overlay.innerHTML = `
     <div class="verify-box">
-      <h2>🔒 Gmail ভেরিফিকেশন</h2>
-      <p>ওয়েবসাইটে প্রবেশ করতে আপনার Gmail দিয়ে ভেরিফাই করুন।</p>
+      <h2>🔒 Gmail verify</h2>
+      <p>Verify your Gmail to access the website.</p>
       <div id="step-email">
-        <input type="email" id="user-gmail" class="verify-input" placeholder="আপনার Gmail লিখুন" required />
-        <button id="send-otp-btn" class="verify-btn" type="button">OTP পাঠান</button>
+        <input type="email" id="user-gmail" class="verify-input" placeholder="Enter your Gmail" required />
+        <button id="send-otp-btn" class="verify-btn" type="button">Send OTP</button>
       </div>
       <div id="step-otp" style="display:none;">
-        <input type="text" id="user-otp" class="verify-input" placeholder="৬ সংখ্যার OTP লিখুন" maxlength="6" required />
-        <button id="verify-otp-btn" class="verify-btn" type="button">ভেরিফাই ও প্রবেশ করুন</button>
-        <span id="reset-email-btn" class="link-btn">ইমেইল পরিবর্তন করবেন?</span>
+        <input type="text" id="user-otp" class="verify-input" placeholder="Enter 6-digit OTP" maxlength="6" required />
+        <button id="verify-otp-btn" class="verify-btn" type="button">Verify and Enter</button>
+        <span id="reset-email-btn" class="link-btn">Change Email?</span>
       </div>
       <div id="verify-msg"></div>
     </div>
@@ -242,7 +241,7 @@
   function startExpiryWatcher() {
     clearInterval(expiryWatcher);
     expiryWatcher = setInterval(() => {
-      if (!isSessionValid()) lockWebsite("৩০ মিনিট শেষ হয়ে গেছে। আবার Gmail verify করুন।");
+      if (!isSessionValid()) lockWebsite("30 minutes have expired. Please verify your Gmail again.");
     }, 5000);
   }
 
@@ -266,10 +265,10 @@
     const btn = document.getElementById("send-otp-btn");
 
     if (!email || !email.includes("@")) {
-      msg.style.color = "#ff5252"; msg.innerText = "সঠিক Gmail অ্যাড্রেস লিখুন!"; return;
+      msg.style.color = "#ff5252"; msg.innerText = "Please enter a valid Gmail address!"; return;
     }
 
-    btn.disabled = true; btn.innerText = "পাঠানো হচ্ছে..."; msg.innerText = "";
+    btn.disabled = true; btn.innerText = "Sending..."; msg.innerText = "";
     try {
       const res = await fetch(SCRIPT_URL, {
         method: "POST",
@@ -289,9 +288,9 @@
         }
       }
     } catch (e) {
-      msg.style.color = "#ff5252"; msg.innerText = "সার্ভারে সমস্যা হয়েছে, আবার চেষ্টা করুন।";
+      msg.style.color = "#ff5252"; msg.innerText = "There is a problem with the server, please try again.";
     } finally {
-      btn.disabled = false; btn.innerText = "OTP পাঠান";
+      btn.disabled = false; btn.innerText = "Send OTP";
     }
   }
 
@@ -302,10 +301,10 @@
     const btn = document.getElementById("verify-otp-btn");
 
     if (!otp || otp.length < 6) {
-      msg.style.color = "#ff5252"; msg.innerText = "৬ সংখ্যার সঠিক OTP দিন!"; return;
+      msg.style.color = "#ff5252"; msg.innerText = "Please enter a valid 6-digit OTP!"; return;
     }
 
-    btn.disabled = true; btn.innerText = "চেক করা হচ্ছে..."; msg.innerText = "";
+    btn.disabled = true; btn.innerText = "Checking..."; msg.innerText = "";
     try {
       const res = await fetch(SCRIPT_URL, {
         method: "POST",
@@ -319,9 +318,9 @@
         setTimeout(unlockWebsite, 600);
       }
     } catch (e) {
-      msg.style.color = "#ff5252"; msg.innerText = "ভেরিফিকেশনে সমস্যা হয়েছে!";
+      msg.style.color = "#ff5252"; msg.innerText = "There is a problem with the verification, please try again.";
     } finally {
-      btn.disabled = false; btn.innerText = "ভেরিফাই ও প্রবেশ করুন";
+      btn.disabled = false; btn.innerText = "Verify and Enter";
     }
   }
 
